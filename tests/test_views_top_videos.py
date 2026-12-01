@@ -55,35 +55,39 @@ async def test_channel_not_found_raises_404() -> None:
 async def test_daily_top_videos_youtube() -> None:
     db = MagicMock()
     db.channels.find_one = AsyncMock(return_value={"channel_id": "c1", "platform": "youtube"})
-    
+
     # Mock aggregate cursor on youtube_video_daily
     agg_cursor = MagicMock()
-    agg_cursor.to_list = AsyncMock(return_value=[
-        {"_id": "yt1", "views": 250.0},
-        {"_id": "yt2", "views": 100.0},
-    ])
+    agg_cursor.to_list = AsyncMock(
+        return_value=[
+            {"_id": "yt1", "views": 250.0},
+            {"_id": "yt2", "views": 100.0},
+        ]
+    )
     db.youtube_video_daily.aggregate = MagicMock(return_value=agg_cursor)
 
     # Mock video metadata find
     video_cursor = MagicMock()
-    video_cursor.to_list = AsyncMock(return_value=[
-        {
-            "video_id": "v-1",
-            "youtube_video_id": "yt1",
-            "title": "Video One",
-            "thumbnail_url": "https://img/1.jpg",
-            "metadata": {"views": 5000},
-            "published_at": "2026-10-01T10:00:00",
-        },
-        {
-            "video_id": "v-2",
-            "youtube_video_id": "yt2",
-            "title": "Video Two",
-            "thumbnail_url": "https://img/2.jpg",
-            "metadata": {"views": 2000},
-            "published_at": "2026-10-05T10:00:00",
-        },
-    ])
+    video_cursor.to_list = AsyncMock(
+        return_value=[
+            {
+                "video_id": "v-1",
+                "youtube_video_id": "yt1",
+                "title": "Video One",
+                "thumbnail_url": "https://img/1.jpg",
+                "metadata": {"views": 5000},
+                "published_at": "2026-10-01T10:00:00",
+            },
+            {
+                "video_id": "v-2",
+                "youtube_video_id": "yt2",
+                "title": "Video Two",
+                "thumbnail_url": "https://img/2.jpg",
+                "metadata": {"views": 2000},
+                "published_at": "2026-10-05T10:00:00",
+            },
+        ]
+    )
     db.videos.find = MagicMock(return_value=video_cursor)
 
     res = await get_channel_top_videos(db, "c1", "28d", limit=6)
@@ -106,9 +110,7 @@ async def test_daily_top_videos_youtube() -> None:
 @pytest.mark.asyncio
 async def test_hourly_top_videos_instagram(monkeypatch: pytest.MonkeyPatch) -> None:
     # The readings below are fixed in time, so the window they're judged against must be too.
-    monkeypatch.setattr(
-        "app.services.views_top_videos.now_ist", lambda: datetime(2026, 10, 22, 13, 30, tzinfo=IST)
-    )
+    monkeypatch.setattr("app.services.views_top_videos.now_ist", lambda: datetime(2026, 10, 22, 13, 30, tzinfo=IST))
     db = MagicMock()
     db.channels.find_one = AsyncMock(return_value={"channel_id": "c_ig", "platform": "instagram"})
 
@@ -145,22 +147,24 @@ async def test_hourly_top_videos_instagram(monkeypatch: pytest.MonkeyPatch) -> N
     db.instagram_reel_snapshots.find = MagicMock(return_value=AsyncIter(snaps))
 
     video_cursor = MagicMock()
-    video_cursor.to_list = AsyncMock(return_value=[
-        {
-            "video_id": "vid-ig-1",
-            "instagram_media_id": "m1",
-            "title": "Reel 1",
-            "thumbnail_url": "https://ig/1.jpg",
-            "metadata": {"views": 1000},
-        },
-        {
-            "video_id": "vid-ig-2",
-            "instagram_media_id": "m2",
-            "title": "Reel 2",
-            "thumbnail_url": "https://ig/2.jpg",
-            "metadata": {"views": 500},
-        },
-    ])
+    video_cursor.to_list = AsyncMock(
+        return_value=[
+            {
+                "video_id": "vid-ig-1",
+                "instagram_media_id": "m1",
+                "title": "Reel 1",
+                "thumbnail_url": "https://ig/1.jpg",
+                "metadata": {"views": 1000},
+            },
+            {
+                "video_id": "vid-ig-2",
+                "instagram_media_id": "m2",
+                "title": "Reel 2",
+                "thumbnail_url": "https://ig/2.jpg",
+                "metadata": {"views": 500},
+            },
+        ]
+    )
     db.videos.find = MagicMock(return_value=video_cursor)
 
     res = await get_channel_top_videos(db, "c_ig", "48h")
@@ -172,4 +176,3 @@ async def test_hourly_top_videos_instagram(monkeypatch: pytest.MonkeyPatch) -> N
     assert res.videos[0].platform_id == "m1"
     assert res.videos[0].views_gained == 100.0
     assert res.videos[0].url == "https://www.instagram.com/reel/m1/"
-

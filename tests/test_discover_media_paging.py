@@ -211,11 +211,13 @@ def test_the_feed_asks_for_view_counts_and_stats_ask_for_nothing_heavy():
 def test_a_timed_out_page_is_retried_smaller_and_the_smaller_size_sticks():
     """Carousel-heavy accounts can run past the read timeout at 50: halve, as for
     the 500, and keep the smaller page for the rest of the listing."""
-    svc, rec = _service([
-        requests.ReadTimeout("read timed out"),
-        _page(["a", "b"], after="c1"),
-        _page(["c"]),
-    ])
+    svc, rec = _service(
+        [
+            requests.ReadTimeout("read timed out"),
+            _page(["a", "b"], after="c1"),
+            _page(["c"]),
+        ]
+    )
     items = svc.discover_all_media("own", "target", limit=250)
     assert [i["id"] for i in items] == ["a", "b", "c"]
     assert rec.sizes == [50, 25, 25]

@@ -1367,7 +1367,6 @@ async def test_summary_goes_out_as_soon_as_the_work_is_done_not_at_the_slot_time
     assert sends == ["owner@example.com"]
 
 
-
 @pytest.mark.asyncio
 async def test_an_app_still_unavailable_at_the_slot_time_closes_the_slot(monkeypatch):
     """Not re-asked until midnight: the day's email must not wait for the rollover."""

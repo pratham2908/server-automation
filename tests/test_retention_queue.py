@@ -115,7 +115,9 @@ class FakeVideos:
 class FakeDB:
     def __init__(self, videos=None):
         self.retention_analysis_queue = FakeQueueCollection()
-        self.videos = FakeVideos(videos or [{"channel_id": "c", "video_id": "v1"}, {"channel_id": "c", "video_id": "v2"}])
+        self.videos = FakeVideos(
+            videos or [{"channel_id": "c", "video_id": "v1"}, {"channel_id": "c", "video_id": "v2"}]
+        )
 
 
 # ------------------------------------------------------------------

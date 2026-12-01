@@ -68,7 +68,10 @@ class TestCronsUseTheFilter:
         import inspect
 
         src = inspect.getsource(importlib.import_module(f"app.services.{module}"))
-        assert "db.channels.find(not_paused_query())" in src, f"{module} must filter paused channels"
+        # The listing is `find(not_paused_query())`, or that plus the channel's own on/off switch.
+        assert "**not_paused_query()" in src or "db.channels.find(not_paused_query())" in src, (
+            f"{module} must filter paused channels"
+        )
         assert "db.channels.find()" not in src, f"{module} still has an unfiltered channel listing"
 
     def test_auto_sync_cron_filters_opted_in_channels(self):

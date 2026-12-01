@@ -19,6 +19,7 @@ from app.dependencies import get_current_profile, verify_api_key
 from app.logger import get_logger
 from app.models.channel import AutoSyncConfig
 from app.models.profile import ProfileInDB
+from app.services import automation_toggles
 from app.services.channel_profile import build_profile_update, persist_profile_update
 from app.services.instagram import find_business_account_id, graph_error_message, introspect_token
 from app.services.instagram_tokens import (
@@ -439,6 +440,53 @@ async def _create_threads_channel(body: ChannelCreate, db: AsyncIOMotorDatabase,
 # ------------------------------------------------------------------
 
 
+class AutomationToggles(BaseModel):
+    """Switch names to true/false, e.g. ``{"channel_analysis": true}``. Only the ones sent change."""
+
+    model_config = {"extra": "allow"}
+
+
+@router.get("/{channel_id}/automations")
+async def get_automations(
+    channel_id: str,
+    db: AsyncIOMotorDatabase = Depends(get_db),
+    current_profile: ProfileInDB = Depends(get_current_profile),
+):
+    """Every background job the server runs for this channel, with whether it is on."""
+    channel = await db.channels.find_one(
+        {"channel_id": channel_id, "profile_id": current_profile.id}, {"automation_config": 1}
+    )
+    if channel is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"Channel '{channel_id}' not found")
+    return {"channel_id": channel_id, "automations": automation_toggles.describe(channel)}
+
+
+@router.patch("/{channel_id}/automations")
+async def set_automations(
+    channel_id: str,
+    body: AutomationToggles,
+    db: AsyncIOMotorDatabase = Depends(get_db),
+    current_profile: ProfileInDB = Depends(get_current_profile),
+):
+    """Turn background jobs on or off for one channel. Switches not named are left as they are."""
+    changes = body.model_dump()
+    bad = [k for k, v in changes.items() if k not in automation_toggles.BY_KEY or not isinstance(v, bool)]
+    if not changes or bad:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            detail=f"Send true/false for these: {', '.join(automation_toggles.BY_KEY)}"
+            + (f" (not understood: {', '.join(bad)})" if bad else ""),
+        )
+    result = await db.channels.update_one(
+        {"channel_id": channel_id, "profile_id": current_profile.id},
+        {"$set": {**automation_toggles.update_fields(changes), "updated_at": now_ist()}},
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"Channel '{channel_id}' not found")
+    channel = await db.channels.find_one({"channel_id": channel_id}, {"automation_config": 1})
+    return {"channel_id": channel_id, "automations": automation_toggles.describe(channel)}
+
+
 @router.patch("/{channel_id}")
 async def update_channel(
     channel_id: str,
@@ -453,6 +501,11 @@ async def update_channel(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="No fields to update",
         )
+
+    # Replace the blocks sent, keep the ones not sent: a client that PATCHes only `auto_sync` must not
+    # wipe the channel's other automation switches.
+    for name, block in (update_data.pop("automation_config", None) or {}).items():
+        update_data[f"automation_config.{name}"] = block
 
     update_data["updated_at"] = now_ist()
 
