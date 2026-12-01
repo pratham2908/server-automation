@@ -14,6 +14,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.database import not_paused_query
 from app.logger import get_logger
+from app.services.automation_toggles import on_filter
 from app.services.channel_stats import refresh_channel_stats
 from app.services.error_reporting import report_error
 from app.services.growth_tracking import GrowthTrackingService
@@ -51,7 +52,9 @@ async def run_growth_tracking_cron(
         try:
             metrics_service.track_task_start("growth_tracking")
 
-            channels = await db.channels.find(not_paused_query()).to_list(length=None)
+            channels = await db.channels.find({**not_paused_query(), **on_filter("growth_tracking")}).to_list(
+                length=None
+            )
             logger.info(f"Growth tracking cron tick — processing {len(channels)} channel(s)")
 
             for channel in channels:

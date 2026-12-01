@@ -19,4 +19,3 @@ def test_api_schema():
     data = response.json()
     assert "service" in data
     assert "endpoints" in data
-

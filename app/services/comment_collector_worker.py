@@ -14,11 +14,13 @@ from typing import Any, Protocol
 
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
+from app.database import update_channel_task_status
 from app.logger import get_logger
+from app.services import automation_toggles
 from app.services import comment_collector_store as store
 from app.services import comment_collectors as cc
 from app.services.instagram_tokens import PROVIDER_FACEBOOK
-from app.timezone import assume_utc, now_ist
+from app.timezone import IST, assume_utc, now_ist
 
 logger = get_logger(__name__)
 
@@ -30,6 +32,28 @@ MAX_ATTEMPTS = 3
 # Comments read at once: a read-back of thousands drains in about an hour without crowding the AI service.
 PARALLEL = 4
 BACKLOG_TICK_SECONDS = 2
+
+
+# Comments are read once a day, just after midnight IST, so each pass covers the whole day before it
+# (a channel can opt back into reading as they arrive with automation_config.comment_collectors.mode
+# = "continuous"). Reading is an AI call per comment, and the answers feed counts nobody needs live.
+DAILY_RUN_AT_MINUTE = 10
+RUN_TASK = "comment_collect"
+
+
+def collect_due(channel: dict[str, Any] | None, now: datetime) -> bool:
+    """Is it time to read this channel's new comments: the switch is on, and today's pass hasn't run."""
+    if not automation_toggles.enabled(channel, "comment_collectors"):
+        return False
+    block = ((channel or {}).get("automation_config") or {}).get("comment_collectors")
+    if isinstance(block, dict) and block.get("mode") == "continuous":
+        return True
+    now = now.astimezone(IST)
+    start = now.replace(hour=0, minute=DAILY_RUN_AT_MINUTE, second=0, microsecond=0)
+    if now < start:
+        return False
+    last = ((channel or {}).get("last_tasks") or {}).get(RUN_TASK)
+    return last is None or assume_utc(last).astimezone(IST) < start
 
 
 class AnswerReader(Protocol):
@@ -173,8 +197,15 @@ async def run_comment_collector_worker(db: AsyncIOMotorDatabase, manager: Any, r
         backlog = False
         try:
             for channel_id in await store.channels_to_read(db):
-                _, read = await read_channel_pass(db, reader, channel_id, now_ist())
-                backlog = backlog or read >= PER_PASS
+                channel = await db.channels.find_one(
+                    {"channel_id": channel_id}, {"automation_config": 1, "last_tasks": 1}
+                )
+                if collect_due(channel, now_ist()):
+                    _, read = await read_channel_pass(db, reader, channel_id, now_ist())
+                    backlog = backlog or read >= PER_PASS
+                    if read < PER_PASS:
+                        # Drained: today's pass is done, the next one is tomorrow's.
+                        await update_channel_task_status(db, channel_id, RUN_TASK)
                 if now_ist() >= next_likes:
                     try:
                         await refresh_channel_likes(db, manager, channel_id, now_ist())

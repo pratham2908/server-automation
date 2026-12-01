@@ -221,7 +221,11 @@ async def _daily_views(
     else:
         async for d in db.youtube_video_daily.find({"channel_id": channel_id, "youtube_video_id": video_id}):
             values[d["date"]] = d.get("views")
-    return values, rough, "YouTube Analytics' daily numbers (counted on Pacific time, not IST), which arrive two to three days late."
+    return (
+        values,
+        rough,
+        "YouTube Analytics' daily numbers (counted on Pacific time, not IST), which arrive two to three days late.",
+    )
 
 
 async def _curve_series(

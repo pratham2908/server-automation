@@ -124,9 +124,7 @@ async def test_skipping_analysis_never_starts_it(tmp_path, monkeypatch):
     db = _UploadDB()
     svc = _service(db)
     started: list = []
-    monkeypatch.setattr(
-        type(svc), "trigger_retention_analysis", lambda *a, **k: started.append(a), raising=True
-    )
+    monkeypatch.setattr(type(svc), "trigger_retention_analysis", lambda *a, **k: started.append(a), raising=True)
 
     src = tmp_path / "clip.mp4"
     src.write_bytes(b"data")
@@ -144,9 +142,7 @@ async def test_analysing_is_still_the_default(tmp_path, monkeypatch):
     db = _UploadDB()
     svc = _service(db)
     started: list = []
-    monkeypatch.setattr(
-        type(svc), "trigger_retention_analysis", lambda *a, **k: started.append(a), raising=True
-    )
+    monkeypatch.setattr(type(svc), "trigger_retention_analysis", lambda *a, **k: started.append(a), raising=True)
 
     src = tmp_path / "clip.mp4"
     src.write_bytes(b"data")

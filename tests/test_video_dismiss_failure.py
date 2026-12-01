@@ -56,7 +56,9 @@ _MARKER = {"stage": "publish", "platform": "instagram", "reason": "Platform quot
 
 @pytest.mark.asyncio
 async def test_dismiss_removes_the_marker_but_keeps_the_video_ready():
-    service, db = _service([{"_id": "1", "channel_id": "c", "video_id": "v", "status": "ready", "last_failure": _MARKER}])
+    service, db = _service(
+        [{"_id": "1", "channel_id": "c", "video_id": "v", "status": "ready", "last_failure": _MARKER}]
+    )
 
     result = await service.dismiss_failure("c", "v")
 

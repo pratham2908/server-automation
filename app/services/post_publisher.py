@@ -174,7 +174,7 @@ def build_handoff_email(post: PostDoc, channel_name: str, username: str | None, 
         for label, value in details
     )
     comment = "".join(
-        f'<p><strong>{"Comment " + str(n) if len(comments) > 1 else "First comment"}</strong></p>'
+        f"<p><strong>{'Comment ' + str(n) if len(comments) > 1 else 'First comment'}</strong></p>"
         f'<pre style="white-space:pre-wrap">{html.escape(text_)}</pre>'
         for n, text_ in enumerate(comments, start=1)
     )

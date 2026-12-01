@@ -696,7 +696,9 @@ class VideoUpdateRequest(BaseModel):
     category: str | None = Field(None, description="Our own content category")
     thumbnail_url: str | None = None
     first_comment: str | None = Field(None, description="Empty string clears it; omit to leave it")
-    first_comments: list[str] | None = Field(None, description="Up to 3, in order; an empty list clears them. Wins over first_comment")
+    first_comments: list[str] | None = Field(
+        None, description="Up to 3, in order; an empty list clears them. Wins over first_comment"
+    )
     trial_graduation: str | None = Field(None, description="Instagram only; empty string turns it off")
     trial_check: TrialCheck | None = None
     location_id: str | None = Field(None, description="Instagram only; empty string clears it")

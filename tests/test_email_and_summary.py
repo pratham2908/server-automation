@@ -139,8 +139,12 @@ def test_a_channel_picture_is_shown_when_there_is_one():
     summary = {
         "date": "2026-08-24",
         "scheduled": [
-            {"channel_name": "Geo Ranking", "slot": "19:00", "video_title": "x",
-             "channel_thumbnail": "https://cdn.example.com/geo.jpg"}
+            {
+                "channel_name": "Geo Ranking",
+                "slot": "19:00",
+                "video_title": "x",
+                "channel_thumbnail": "https://cdn.example.com/geo.jpg",
+            }
         ],
         "skipped": [],
     }
@@ -172,9 +176,7 @@ def test_titles_with_html_characters_cannot_break_the_layout():
     """A real title carrying < or & must render as text, not markup."""
     summary = {
         "date": "2026-08-24",
-        "scheduled": [
-            {"channel_name": "A & B <Media>", "slot": "19:00", "video_title": "5 < 10 & rising"}
-        ],
+        "scheduled": [{"channel_name": "A & B <Media>", "slot": "19:00", "video_title": "5 < 10 & rising"}],
         "skipped": [],
     }
     html = format_summary_email(summary).html

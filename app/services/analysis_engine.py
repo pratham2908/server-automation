@@ -18,6 +18,7 @@ from typing import Any
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.logger import get_logger
+from app.services import automation_toggles
 from app.services.gemini import GeminiService
 from app.services.todo_engine import update_categories_from_analysis
 from app.services.video_properties import known_dimensions, labelled, prompt_schema
@@ -62,6 +63,13 @@ def build_actual_retention_updates(
     return updates
 
 
+async def _stored_summary(db: AsyncIOMotorDatabase, channel_id: str) -> dict[str, Any]:
+    """The channel summary already on file (what a run that skips the summary step hands back)."""
+    saved = await db.analysis.find_one({"channel_id": channel_id}) or {}
+    saved.pop("_id", None)
+    return dict(saved)
+
+
 async def run_analysis(
     channel_id: str,
     db: AsyncIOMotorDatabase,
@@ -98,6 +106,14 @@ async def run_analysis(
     channel_doc = await db.channels.find_one({"channel_id": channel_id})
     if not channel_doc:
         return {}
+
+    # Both write-ups are AI calls that cost money on every run, so a channel gets them only when it has
+    # switched them on (automation_config.single_video_analysis / channel_analysis).
+    per_video_on = automation_toggles.enabled(channel_doc, "single_video_analysis")
+    summary_on = automation_toggles.enabled(channel_doc, "channel_analysis")
+    if not per_video_on and not summary_on:
+        logger.info("Analysis is off for channel '%s' — nothing to run", channel_id)
+        return await _stored_summary(db, channel_id)
 
     from app.database import get_property_defs
 
@@ -162,6 +178,8 @@ async def run_analysis(
             filtered_videos.append(v)
 
     new_videos = filtered_videos
+    if not per_video_on:
+        new_videos = []
 
     skipped = len(done_videos) - len(already_analysed_ids) - len(new_videos)
     if skipped > 0:
@@ -318,6 +336,9 @@ async def run_analysis(
 
     if per_video_count:
         logger.success(f"✅ Completed per-video analysis for {per_video_count} videos.")
+
+    if not summary_on:
+        return await _stored_summary(db, channel_id)
 
     # ------------------------------------------------------------------
     # Step 2: Channel summary
