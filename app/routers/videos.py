@@ -523,6 +523,9 @@ async def create_video(
     content_params: str | None = Form(None),
     scheduled_at: str | None = Form(None),
     analyze: bool = Form(True, description="Run AI analysis and packaging; false keeps the metadata as sent"),
+    description_first: bool = Form(
+        False, description="Instagram only: put the description ahead of the title in the posted caption"
+    ),
     thumbnail: UploadFile | None = File(None, description="Custom thumbnail image; replaces the AI-extracted frame"),
     service: VideoService = Depends(get_video_service),
 ):
@@ -539,6 +542,7 @@ async def create_video(
             scheduled_at,
             analyze,
             thumbnail.file if thumbnail else None,
+            description_first,
         )
     except ValueError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -704,6 +708,9 @@ class VideoUpdateRequest(BaseModel):
     location_id: str | None = Field(None, description="Instagram only; empty string clears it")
     location_name: str | None = None
     collaborators: list[str] | None = Field(None, description="Instagram only, up to 3; an empty list clears them")
+    description_first: bool | None = Field(
+        None, description="Instagram only: put the description ahead of the title in the posted caption"
+    )
 
 
 @router.patch("/{video_id}")

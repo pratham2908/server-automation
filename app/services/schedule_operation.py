@@ -40,18 +40,23 @@ def cap_hashtags(text: str, limit: int = MAX_HASHTAGS) -> str:
 
 
 def _build_instagram_caption(video_doc: dict[str, Any]) -> str:
-    """Combine title, description, and tags into a single Instagram caption."""
-    parts: list[str] = []
+    """Combine title, description, and tags into a single Instagram caption.
 
+    Instagram shows only the first line under the reel, so ``description_first``
+    puts the description (e.g. a follow CTA) ahead of the title instead of after it.
+    """
     title = video_doc.get("title", "").strip()
-    if title:
-        parts.append(title)
 
     desc = (video_doc.get("description") or "").strip()
     if desc:
         # Normalise line breaks to \n only
         desc = desc.replace("\r\n", "\n").replace("\r", "\n")
-        parts.append(desc)
+
+    parts: list[str] = []
+    ordered = (desc, title) if video_doc.get("description_first") else (title, desc)
+    for part in ordered:
+        if part:
+            parts.append(part)
 
     tags = video_doc.get("tags") or []
     if tags:

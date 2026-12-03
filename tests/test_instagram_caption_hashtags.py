@@ -47,3 +47,18 @@ def test_the_failed_spain_caption_shape_now_fits():
 def test_a_normal_video_keeps_all_its_tags():
     video = {"title": "t", "description": "d", "tags": ["One", "Two Words", "#Three"]}
     assert _build_instagram_caption(video) == "t\n\nd\n\n#One #TwoWords #Three"
+
+
+def test_description_first_puts_description_above_title():
+    video = {"title": "t", "description": "d", "description_first": True}
+    assert _build_instagram_caption(video) == "d\n\nt"
+
+
+def test_description_first_false_keeps_title_first():
+    video = {"title": "t", "description": "d", "description_first": False}
+    assert _build_instagram_caption(video) == "t\n\nd"
+
+
+def test_description_first_defaults_to_title_first_when_absent():
+    video = {"title": "t", "description": "d"}
+    assert _build_instagram_caption(video) == "t\n\nd"
