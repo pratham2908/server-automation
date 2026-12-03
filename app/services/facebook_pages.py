@@ -67,6 +67,38 @@ def _call(
     return body
 
 
+def _oauth_call(params: dict[str, Any]) -> dict[str, Any]:
+    """A call to Facebook's own ``/oauth/access_token`` — query params, no bearer token yet."""
+    try:
+        response = requests.get(f"{GRAPH}/oauth/access_token", params=params, timeout=TIMEOUT_S)
+        body = response.json()
+    except (requests.RequestException, ValueError) as exc:
+        raise FacebookError(f"Could not reach Facebook ({type(exc).__name__})") from None
+    if not isinstance(body, dict):
+        raise FacebookError("Facebook returned an unreadable response")
+    error = body.get("error")
+    if error:
+        raise FacebookError(str(error.get("message") or "Facebook refused the request"))
+    return body
+
+
+def exchange_code(app_id: str, app_secret: str, code: str, redirect_uri: str) -> dict[str, Any]:
+    """A login dialog's authorization code -> a short-lived user access token."""
+    return _oauth_call({"client_id": app_id, "client_secret": app_secret, "redirect_uri": redirect_uri, "code": code})
+
+
+def exchange_long_lived(app_id: str, app_secret: str, short_token: str) -> dict[str, Any]:
+    """A short-lived user token -> a ~60-day long-lived one: ``{access_token, expires_in}``."""
+    return _oauth_call(
+        {
+            "grant_type": "fb_exchange_token",
+            "client_id": app_id,
+            "client_secret": app_secret,
+            "fb_exchange_token": short_token,
+        }
+    )
+
+
 def facebook_tokens(channels: Sequence[Mapping[str, Any]]) -> list[str]:
     """The distinct Facebook Login tokens stored on these channels."""
     found: list[str] = []

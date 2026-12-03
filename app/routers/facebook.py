@@ -3,18 +3,20 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pydantic import BaseModel, Field, model_validator
 
-from app.database import get_db
+from app.database import get_db, get_instagram_oauth_config
 from app.dependencies import get_current_profile, verify_api_key
 from app.logger import get_logger
 from app.models.profile import ProfileInDB
 from app.services import facebook_pages as fb
+from app.services.instagram import find_business_account_id, graph_error_message
+from app.services.instagram_tokens import ALT_FIELD, PRIMARY_FIELD, PROVIDER_FACEBOOK, build_token_doc, slot_for_store
 from app.timezone import now_ist
 
 logger = get_logger(__name__)
@@ -80,6 +82,71 @@ async def get_page(
     """The Page this channel posts to."""
     page = await _page(db, channel_id, current_profile)
     return {"page_id": page.id, "name": page.name}
+
+
+class FacebookConnect(BaseModel):
+    code: str = Field(..., min_length=1)
+    redirect_uri: str = Field(..., min_length=1, description="Exactly the redirect URI the login dialog used")
+
+
+@router.post("/connect")
+async def connect_facebook(
+    channel_id: str,
+    body: FacebookConnect,
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    """Swap a Facebook Login authorization code for a long-lived user token and attach it to this channel.
+
+    Done server-side, like Threads' connect: the app secret stays in the ``instagram_oauth`` config
+    doc and never reaches the browser. The same Meta app and secret cover the Instagram Login scopes
+    and these Page scopes alike — only the dialog's requested scope differs.
+    """
+    channel = await db.channels.find_one({"channel_id": channel_id})
+    if channel is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"Channel '{channel_id}' not found")
+    config = await get_instagram_oauth_config(db)
+    if not config:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Facebook app id and secret are not set yet")
+
+    try:
+        short = await asyncio.to_thread(
+            fb.exchange_code, config["app_id"], config["app_secret"], body.code, body.redirect_uri
+        )
+        long_lived = await asyncio.to_thread(
+            fb.exchange_long_lived, config["app_id"], config["app_secret"], str(short["access_token"])
+        )
+    except fb.FacebookError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=f"Facebook refused the login: {exc}") from None
+
+    token = str(long_lived["access_token"])
+    expires_in = long_lived.get("expires_in")
+    expires_at = (
+        (datetime.now(timezone.utc) + timedelta(seconds=int(expires_in))).isoformat()
+        if isinstance(expires_in, int | float)
+        else None
+    )
+
+    field = slot_for_store(channel, PROVIDER_FACEBOOK)
+    business_id = None
+    if field == ALT_FIELD:
+        # The channel's own id is Instagram-scoped, which Facebook's Graph cannot address.
+        usernames = {str(channel.get(k) or "") for k in ("instagram_username", "handle", "name")}
+        try:
+            business_id = await asyncio.to_thread(find_business_account_id, token, usernames)
+        except Exception as exc:
+            raise HTTPException(
+                status.HTTP_502_BAD_GATEWAY,
+                detail=f"Could not list the Pages this Facebook login can reach: {graph_error_message(exc)[:200]}",
+            ) from None
+
+    doc = build_token_doc(token, PROVIDER_FACEBOOK, expires_at, business_id)
+    await db.channels.update_one({"channel_id": channel_id}, {"$set": {field: doc, "updated_at": now_ist()}})
+    return {
+        "ok": True,
+        "channel_id": channel_id,
+        "slot": "primary" if field == PRIMARY_FIELD else "alt",
+        "expires_at": expires_at,
+    }
 
 
 @router.post("/posts", status_code=status.HTTP_201_CREATED)
