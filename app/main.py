@@ -509,6 +509,7 @@ from app.routers import (
     daily_digest,
     discovery,
     errors,
+    facebook,
     fallback_video,
     followers,
     growth,
@@ -549,6 +550,7 @@ app.include_router(storage_usage.router)
 app.include_router(daily_digest.router)
 app.include_router(comment_reels.router)
 app.include_router(pins.router)
+app.include_router(facebook.router)
 app.include_router(story_kit.api_router)
 app.include_router(story_kit.page_router)
 app.include_router(posts.router)
