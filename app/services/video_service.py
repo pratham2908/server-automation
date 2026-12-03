@@ -1046,6 +1046,7 @@ class VideoService:
         scheduled_at: str | None = None,
         analyze: bool = True,
         thumbnail: Any | None = None,
+        description_first: bool = False,
     ) -> dict[str, Any]:
         channel = await self.db.channels.find_one({"channel_id": channel_id})
         if not channel:
@@ -1073,6 +1074,7 @@ class VideoService:
             "video_id": vid_id,
             "title": title,
             "description": description,
+            "description_first": description_first,
             "tags": parsed_tags,
             "category": category or "Uncategorized",
             "status": "processing",
@@ -1675,6 +1677,7 @@ class VideoService:
         location_id: str | None = None,
         location_name: str | None = None,
         collaborators: list[str] | None = None,
+        description_first: bool | None = None,
     ) -> dict[str, Any]:
         """Change any of a queued or scheduled video's details in one call; whatever is left out stays as it is.
 
@@ -1705,6 +1708,7 @@ class VideoService:
             ("description", description),
             ("category", category),
             ("thumbnail_url", thumbnail_url),
+            ("description_first", description_first),
         ):
             if value is not None:
                 upd[key] = value
