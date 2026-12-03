@@ -114,6 +114,46 @@ class _Profile:
     id = "me"
 
 
+def test_oauth_exchange_calls_go_through_without_a_bearer_token(monkeypatch):
+    calls = []
+
+    class Resp:
+        def __init__(self, body):
+            self._body = body
+
+        def json(self):
+            return self._body
+
+    def fake_get(url, params=None, timeout=None):
+        calls.append((url, params))
+        if params.get("grant_type") == "fb_exchange_token":
+            return Resp({"access_token": "long", "expires_in": 5184000})
+        return Resp({"access_token": "short"})
+
+    monkeypatch.setattr(fb.requests, "get", fake_get)
+    short = fb.exchange_code("app", "secret", "code1", "https://app/cb")
+    assert short["access_token"] == "short"
+    long_lived = fb.exchange_long_lived("app", "secret", "short")
+    assert long_lived == {"access_token": "long", "expires_in": 5184000}
+    assert calls[0][1] == {
+        "client_id": "app",
+        "client_secret": "secret",
+        "redirect_uri": "https://app/cb",
+        "code": "code1",
+    }
+    assert calls[1][1]["fb_exchange_token"] == "short"
+
+
+def test_oauth_exchange_raises_facebooks_own_error_message(monkeypatch):
+    class Resp:
+        def json(self):
+            return {"error": {"message": "This authorization code has expired."}}
+
+    monkeypatch.setattr(fb.requests, "get", lambda *a, **k: Resp())
+    with pytest.raises(fb.FacebookError, match="expired"):
+        fb.exchange_code("app", "secret", "stale", "https://app/cb")
+
+
 def test_posting_records_it_and_a_refused_comment_does_not_fail_the_post(monkeypatch):
     graph = Graph(refuse="/comments")
     real = {name: getattr(fb, name) for name in ("find_page", "publish_text", "comment")}
@@ -137,3 +177,76 @@ def test_posting_records_it_and_a_refused_comment_does_not_fail_the_post(monkeyp
     with pytest.raises(HTTPException) as other:
         asyncio.run(router.create_post("zzz", body, db, _Profile()))
     assert other.value.status_code == 404
+
+
+def _fake_exchange(monkeypatch, expires_in=5184000):
+    monkeypatch.setattr(router.fb, "exchange_code", lambda app_id, secret, code, uri: {"access_token": "short"})
+    monkeypatch.setattr(
+        router.fb,
+        "exchange_long_lived",
+        lambda app_id, secret, short: {"access_token": "long-lived-token", "expires_in": expires_in},
+    )
+
+
+def test_connect_stores_a_long_lived_token_on_a_channel_with_no_login_yet(monkeypatch):
+    _fake_exchange(monkeypatch)
+    db = DB(
+        channels=[{"channel_id": "c", "name": "Chan"}],
+        config=[{"key": "instagram_oauth", "app_id": "app", "app_secret": "secret"}],
+    )
+    out = asyncio.run(router.connect_facebook("c", router.FacebookConnect(code="abc", redirect_uri="https://d/cb"), db))
+    assert out == {"ok": True, "channel_id": "c", "slot": "primary", "expires_at": out["expires_at"]}
+    assert out["expires_at"] is not None
+    tokens = db.channels.docs[0]["instagram_tokens"]
+    assert tokens["access_token"] == "long-lived-token" and tokens["provider"] == "facebook"
+
+
+def test_connect_uses_the_alt_slot_and_looks_up_the_business_id_for_an_instagram_login_channel(monkeypatch):
+    _fake_exchange(monkeypatch)
+    seen = {}
+
+    def fake_lookup(token, usernames):
+        seen["args"] = (token, usernames)
+        return "17841400000000001"
+
+    monkeypatch.setattr(router, "find_business_account_id", fake_lookup)
+    db = DB(
+        channels=[
+            {
+                "channel_id": "zara kapoor",
+                "instagram_username": "zarakapoor._",
+                "instagram_tokens": {"access_token": "ig-login", "provider": "instagram"},
+            }
+        ],
+        config=[{"key": "instagram_oauth", "app_id": "app", "app_secret": "secret"}],
+    )
+    out = asyncio.run(
+        router.connect_facebook("zara kapoor", router.FacebookConnect(code="abc", redirect_uri="https://d/cb"), db)
+    )
+    assert out["slot"] == "alt"
+    assert seen["args"][0] == "long-lived-token"
+    alt = db.channels.docs[0]["instagram_tokens_alt"]
+    assert alt["provider"] == "facebook" and alt["instagram_user_id"] == "17841400000000001"
+    # the primary Instagram-login token is untouched
+    assert db.channels.docs[0]["instagram_tokens"]["provider"] == "instagram"
+
+
+def test_connect_refuses_without_app_credentials_configured():
+    db = DB(channels=[{"channel_id": "c"}])
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(router.connect_facebook("c", router.FacebookConnect(code="abc", redirect_uri="https://d/cb"), db))
+    assert exc.value.status_code == 400
+
+
+def test_connect_surfaces_facebooks_refusal_of_a_bad_code(monkeypatch):
+    def refuse(app_id, secret, code, uri):
+        raise fb.FacebookError("This authorization code has expired.")
+
+    monkeypatch.setattr(router.fb, "exchange_code", refuse)
+    db = DB(
+        channels=[{"channel_id": "c"}],
+        config=[{"key": "instagram_oauth", "app_id": "app", "app_secret": "secret"}],
+    )
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(router.connect_facebook("c", router.FacebookConnect(code="stale", redirect_uri="https://d/cb"), db))
+    assert exc.value.status_code == 502 and "expired" in exc.value.detail
