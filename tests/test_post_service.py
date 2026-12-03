@@ -449,6 +449,22 @@ async def test_location_and_go_live_are_editable_and_clearable():
 
 
 @pytest.mark.asyncio
+async def test_also_facebook_is_set_on_create_and_editable_on_a_carousel():
+    svc, *_ = make()
+    out = await svc.create_post("c", PostCreate(kind="carousel", also_facebook=True))
+    assert out.also_facebook is True
+    out = await svc.update_post("c", out.post_id, PostUpdate(also_facebook=False))
+    assert out.also_facebook is False
+
+
+@pytest.mark.asyncio
+async def test_also_facebook_blocks_scheduling_a_non_carousel():
+    svc, *_ = make([post_doc(also_facebook=True)])
+    with pytest.raises(PostError, match="only for carousels"):
+        await svc.schedule("c", "p", future())
+
+
+@pytest.mark.asyncio
 async def test_collaborators_are_cleaned_editable_clearable_and_checked():
     svc, *_ = make([post_doc()])
     out = await svc.update_post("c", "p", PostUpdate(collaborators=[" @MehrKaul", "mehrkaul"]))

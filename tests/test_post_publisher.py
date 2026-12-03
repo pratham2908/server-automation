@@ -463,3 +463,57 @@ async def test_collaborators_go_on_the_image_and_on_the_carousel_parent_only():
     db, ig, r2, mgr = setup([doc(kind="carousel", slides=[img(1), img(2)])])
     await tick(db, ig, r2, mgr)
     assert all("collaborators" not in params for _, params in ig.created)
+
+
+# ---- Facebook cross-posting ---------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_also_facebook_carousel_crossposts_to_the_page_after_publishing(monkeypatch):
+    calls = []
+    monkeypatch.setattr(pub.fb, "find_page", lambda channel, tokens: pub.fb.Page("pg1", "Zara Kapoor", "page-token"))
+    monkeypatch.setattr(
+        pub.fb,
+        "publish_photos",
+        lambda page, urls, message, schedule: calls.append((page, urls, message, schedule)) or "fb-post-1",
+    )
+    db, ig, r2, mgr = setup([doc(kind="carousel", slides=[img(1), img(2)], also_facebook=True)])
+    await tick(db, ig, r2, mgr)
+
+    post = stored(db)
+    assert post.status == "published"
+    assert post.facebook_post_id == "fb-post-1"
+    assert post.facebook_error is None
+    page, urls, message, schedule = calls[0]
+    assert (page.id, message, schedule) == ("pg1", "Hello #world", {})
+    assert urls == ["https://r2.test/c/posts/p/s1.jpg?exp=21600", "https://r2.test/c/posts/p/s2.jpg?exp=21600"]
+
+
+@pytest.mark.asyncio
+async def test_also_facebook_false_never_touches_facebook(monkeypatch):
+    def boom(*a, **k):
+        raise AssertionError("Facebook should not be called when also_facebook is false")
+
+    monkeypatch.setattr(pub.fb, "find_page", boom)
+    monkeypatch.setattr(pub.fb, "publish_photos", boom)
+    db, ig, r2, mgr = setup([doc(kind="carousel", slides=[img(1), img(2)])])
+    await tick(db, ig, r2, mgr)
+
+    post = stored(db)
+    assert post.status == "published"
+    assert post.facebook_post_id is None
+
+
+@pytest.mark.asyncio
+async def test_facebook_crosspost_failure_does_not_fail_the_instagram_publish(monkeypatch):
+    def refuse(channel, tokens):
+        raise pub.fb.FacebookError("No Facebook login is connected.")
+
+    monkeypatch.setattr(pub.fb, "find_page", refuse)
+    db, ig, r2, mgr = setup([doc(kind="carousel", slides=[img(1), img(2)], also_facebook=True)])
+    await tick(db, ig, r2, mgr)
+
+    post = stored(db)
+    assert post.status == "published"
+    assert post.facebook_post_id is None
+    assert post.facebook_error == "No Facebook login is connected."

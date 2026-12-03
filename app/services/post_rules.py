@@ -245,6 +245,9 @@ def validate(post: PostDoc) -> Validation:
     if post.location_id and not post.location_id.isdigit():
         result.problems.append("Location place ID must be a number (a Facebook place ID)")
 
+    if post.also_facebook and post.kind != "carousel":
+        result.problems.append("Facebook cross-posting is only for carousels")
+
     # ---- warnings ----
     if post.kind == "carousel" and slides:
         first = _aspect(slides[0])

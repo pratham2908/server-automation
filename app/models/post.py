@@ -116,6 +116,11 @@ class PostDoc(BaseModel):
     last_error: str | None = None
     handoff_sent_at: AwareDatetime | None = None
     archived_from_status: PostStatus | None = None
+    # Carousels only (owner ask, 4 Dec 2026): also put this post on the channel's
+    # own Facebook Page, same slides and caption, when it publishes to Instagram.
+    also_facebook: bool = False
+    facebook_post_id: str | None = None
+    facebook_error: str | None = None
     created_at: AwareDatetime | None = None
     updated_at: AwareDatetime | None = None
 
@@ -137,6 +142,7 @@ class PostCreate(BaseModel):
     collaborators: list[str] | None = None
     # ISO datetime; naive means IST, as for scheduled_at.
     go_live_at: str | None = None
+    also_facebook: bool = False
 
 
 class PostUpdate(BaseModel):
@@ -153,6 +159,7 @@ class PostUpdate(BaseModel):
     go_live_at: str | None = None
     slide_order: list[str] | None = None
     alt_texts: dict[str, str] | None = None
+    also_facebook: bool | None = None
 
 
 class SlideCreate(BaseModel):
@@ -215,6 +222,9 @@ class PostOut(BaseModel):
     last_error: str | None
     attempts: int
     handoff_sent_at: str | None
+    also_facebook: bool
+    facebook_post_id: str | None
+    facebook_error: str | None
     problems: list[str]
     warnings: list[str]
     created_at: str | None
