@@ -296,6 +296,13 @@ def test_location_place_id_must_be_numeric():
     assert problems(post(location_id="106078429431815")) == []
 
 
+def test_facebook_crosspost_is_refused_outside_carousels():
+    assert "Facebook cross-posting is only for carousels" in problems(post(also_facebook=True))
+    assert "Facebook cross-posting is only for carousels" in problems(post("story", [vid()], also_facebook=True))
+    carousel = post("carousel", [img(1), img(2)], also_facebook=True)
+    assert "Facebook cross-posting is only for carousels" not in problems(carousel)
+
+
 def test_a_location_name_without_an_id_warns_only_for_api_posts():
     assert any("place ID" in w for w in warnings(post(location_name="London")))
     assert warnings(post(location_name="London", music_mode="in_app")) == []

@@ -30,6 +30,7 @@ from app.config import Settings, get_settings
 from app.database import is_channel_paused
 from app.logger import get_logger
 from app.models.post import ChildContainer, PostDoc, PublishState, Slide
+from app.services import facebook_pages as fb
 from app.services import post_rules as rules
 from app.services.email_service import resolve_owner_email, send_email
 from app.services.errors import get_error_service
@@ -409,7 +410,7 @@ async def advance_publish(
         ig_user_id = str(channel.get("instagram_user_id") or "")
         if not ig_user_id:
             raise RuntimeError("Channel has no instagram_user_id")
-        await _step(db, r2, service, ig_user_id, post, state, now)
+        await _step(db, r2, service, ig_user_id, channel, post, state, now)
     except ContainerFailedError as exc:
         await _fail(db, post, str(exc))
     except Exception as exc:
@@ -462,6 +463,7 @@ async def _step(
     r2: Any,
     service: Any,
     ig_user_id: str,
+    channel: dict[str, Any],
     post: PostDoc,
     state: PublishState,
     now: datetime,
@@ -551,11 +553,13 @@ async def _step(
     )
     logger.success("[Posts] Published %s post %s as media %s", post.kind, post.post_id, media_id)
 
-    await _after_publish(db, service, post, media_id, now)
+    await _after_publish(db, r2, channel, service, post, media_id, now)
 
 
-async def _after_publish(db: Any, service: Any, post: PostDoc, media_id: str, now: datetime) -> None:
-    """Permalink and first comment: niceties on a post that is already live."""
+async def _after_publish(
+    db: Any, r2: Any, channel: dict[str, Any], service: Any, post: PostDoc, media_id: str, now: datetime
+) -> None:
+    """Permalink, first comment, and a Facebook cross-post: niceties on a post that is already live."""
     fields: dict[str, Any] = {}
     try:
         fields["permalink"] = await asyncio.to_thread(service.get_permalink, media_id)
@@ -576,6 +580,18 @@ async def _after_publish(db: Any, service: Any, post: PostDoc, media_id: str, no
                 logger.warning("[Posts] Comment %d/%d on media %s failed: %s", index, len(comments), media_id, exc)
                 fields["first_comment_status"] = "failed"
                 break
+
+    if post.kind == "carousel" and post.also_facebook:
+        try:
+            tokens = fb.facebook_tokens([channel])
+            page = await asyncio.to_thread(fb.find_page, channel, tokens)
+            urls = [_media_url(r2, slide) for slide in post.slides]
+            fields["facebook_post_id"] = await asyncio.to_thread(fb.publish_photos, page, urls, post.caption, {})
+            fields["facebook_error"] = None
+        except fb.FacebookError as exc:
+            # Best-effort, like the niceties above: Instagram is already live either way.
+            logger.warning("[Posts] Facebook cross-post for %s failed: %s", post.post_id, exc)
+            fields["facebook_error"] = str(exc)
 
     if fields:
         fields["updated_at"] = now

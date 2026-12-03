@@ -203,6 +203,9 @@ class PostService:
             last_error=post.last_error,
             attempts=post.attempts,
             handoff_sent_at=to_ist_iso(post.handoff_sent_at),
+            also_facebook=post.also_facebook,
+            facebook_post_id=post.facebook_post_id,
+            facebook_error=post.facebook_error,
             problems=checked.problems,
             warnings=checked.warnings,
             created_at=to_ist_iso(post.created_at),
@@ -265,6 +268,7 @@ class PostService:
             location_id=_clean_note(body.location_id),
             collaborators=_clean_collaborators(body.collaborators),
             go_live_at=_parse_go_live(body.go_live_at),
+            also_facebook=body.also_facebook,
             status="draft",
             created_at=now,
             updated_at=now,
@@ -319,6 +323,8 @@ class PostService:
             fields["go_live_at"] = _parse_go_live(body.go_live_at)
         if "kind" in sent and body.kind is not None:
             fields["kind"] = body.kind
+        if "also_facebook" in sent and body.also_facebook is not None:
+            fields["also_facebook"] = body.also_facebook
 
         slides = list(post.slides)
         if "slide_order" in sent and body.slide_order is not None:
